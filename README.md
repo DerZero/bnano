@@ -77,7 +77,7 @@ cargo --version
 ### Сборка из исходников
 
 ```bash
-git clone https://github.com/your-username/bnano.git
+git clone https://github.com/DerZero/bnano.git
 cd bnano
 cargo build --release
 ```
