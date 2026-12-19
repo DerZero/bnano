@@ -1,0 +1,1 @@
+/home/red/Desktop/PROJECTS/bnano/target/release/bnano: /home/red/Desktop/PROJECTS/bnano/src/app.rs /home/red/Desktop/PROJECTS/bnano/src/editor.rs /home/red/Desktop/PROJECTS/bnano/src/events.rs /home/red/Desktop/PROJECTS/bnano/src/main.rs /home/red/Desktop/PROJECTS/bnano/src/ui.rs
