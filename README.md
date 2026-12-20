@@ -15,13 +15,6 @@
 
 ---
 
-## 🎬 Демо
-  <p align="center">
-  <video src="assets/demo.mp4" width="100%" controls autoplay loop muted playsinline>
-  Ваш браузер не поддерживает видео. <a href="https://github.com/DerZero/bnano/raw/main/assets/demo.mp4">Скачать ролик</a>
-  </video>
-
-
 ## 🚀 О проекте
 
 **bnano** — это терминальный текстовый редактор, созданный для тех, кто ценит скорость, минимализм и удобство работы без мыши. Он сочетает интуитивность `nano` с продвинутыми возможностями вроде **множественных вкладок**, **поиска с подсветкой** и **полноценной замены**.
@@ -42,10 +35,21 @@
 
 ---
 
+## 🎬 Демо
 
+<p align="center">
+  <video src="assets/demo.mp4" width="100%" controls autoplay loop muted playsinline>
+    Ваш браузер не поддерживает видео. <a href="https://github.com/DerZero/bnano/raw/main/assets/demo.mp4">Скачать ролик</a>
+  </video>
+</p>
+
+<p align="center">
+  <em>Открытие файлов, поиск с подсветкой, переключение вкладок, сохранение — всё с клавиатуры.</em>
+</p>
+
+---
 
 ## 📸 Скриншот
-
 ```
 ┌─ bnano — Ctrl+O:Open  Ctrl+S:Save  Ctrl+N:New  Ctrl+Q:Quit ────────────────┐
 │  main.rs   ● config.toml   README.md                                        │
