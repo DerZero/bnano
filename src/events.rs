@@ -1,17 +1,96 @@
 use crate::app::App;
 use crate::editor::SearchField;
-use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{
+    Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 
 pub fn handle_event(app: &mut App, event: Event) {
     match event {
         Event::Key(key) => handle_key(app, key),
+        Event::Mouse(mouse) => handle_mouse(app, mouse),
         _ => {}
     }
 }
 
+// -------------------------------------------------------------------------
+// Мышь
+// -------------------------------------------------------------------------
+
+fn handle_mouse(app: &mut App, mouse: MouseEvent) {
+    if app.context_menu_open {
+        handle_context_menu_click(app, mouse);
+        return;
+    }
+
+    if mouse.kind == MouseEventKind::Down(MouseButton::Right) {
+        app.open_context_menu(mouse.column, mouse.row);
+    }
+}
+
+fn handle_context_menu_click(app: &mut App, mouse: MouseEvent) {
+    if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+        let menu_x = app.context_menu_x;
+        let menu_y = app.context_menu_y;
+        let menu_height = app.context_menu_items.len() as u16;
+
+        if mouse.column >= menu_x && mouse.column < menu_x + 20 {
+            if mouse.row >= menu_y && mouse.row < menu_y + menu_height + 2 {
+                let item_index = (mouse.row - menu_y - 1) as usize;
+                if item_index < app.context_menu_items.len() {
+                    app.execute_context_action(item_index);
+                    return;
+                }
+            }
+        }
+
+        app.close_context_menu();
+    }
+
+    if mouse.kind == MouseEventKind::Down(MouseButton::Right) {
+        app.close_context_menu();
+    }
+}
+
+// -------------------------------------------------------------------------
+// Клавиши
+// -------------------------------------------------------------------------
+
 fn handle_key(app: &mut App, key: KeyEvent) {
+    if app.context_menu_open {
+        handle_context_menu_key(app, key);
+        return;
+    }
+
+    // Ctrl+Q — выход
     if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('q') {
         app.should_quit = true;
+        return;
+    }
+
+    // Ctrl+Alt+C — копировать
+    if key.modifiers.contains(KeyModifiers::CONTROL)
+        && key.modifiers.contains(KeyModifiers::ALT)
+        && key.code == KeyCode::Char('c')
+    {
+        app.copy_to_clipboard();
+        return;
+    }
+
+    // Ctrl+Alt+V — вставить
+    if key.modifiers.contains(KeyModifiers::CONTROL)
+        && key.modifiers.contains(KeyModifiers::ALT)
+        && key.code == KeyCode::Char('v')
+    {
+        app.paste_from_clipboard();
+        return;
+    }
+
+    // Ctrl+Alt+X — вырезать
+    if key.modifiers.contains(KeyModifiers::CONTROL)
+        && key.modifiers.contains(KeyModifiers::ALT)
+        && key.code == KeyCode::Char('x')
+    {
+        app.cut_to_clipboard();
         return;
     }
 
@@ -27,25 +106,41 @@ fn handle_key(app: &mut App, key: KeyEvent) {
 
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         match key.code {
-            KeyCode::Char('n') => { app.new_tab(); return; }
-            KeyCode::Char('o') => { app.open_file_dialog(); return; }
-            KeyCode::Char('s') => {
-                if key.modifiers.contains(KeyModifiers::SHIFT) { app.save_as_dialog(); } 
-                else { app.save_current(); }
+            KeyCode::Char('n') => {
+                app.new_tab();
                 return;
             }
-            KeyCode::Char('w') => { app.close_tab(); return; }
+            KeyCode::Char('o') => {
+                app.open_file_dialog();
+                return;
+            }
+            KeyCode::Char('s') => {
+                if key.modifiers.contains(KeyModifiers::SHIFT) {
+                    app.save_as_dialog();
+                } else {
+                    app.save_current();
+                }
+                return;
+            }
+            KeyCode::Char('w') => {
+                app.close_tab();
+                return;
+            }
             KeyCode::Char('f') => {
                 app.current_tab_mut().search_open = true;
                 app.current_tab_mut().search_field = SearchField::Query;
-                app.current_tab_mut().search_cursor = app.current_tab().search_query.len();
+                app.current_tab_mut().search_cursor =
+                    app.current_tab().search_query.len();
                 return;
             }
             KeyCode::Char('g') => {
                 app.set_status("Go to line: not implemented yet");
                 return;
             }
-            KeyCode::Tab => { app.next_tab(); return; }
+            KeyCode::Tab => {
+                app.next_tab();
+                return;
+            }
             _ => {}
         }
     }
@@ -69,13 +164,52 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Backspace => tab.backspace(),
         KeyCode::Delete => tab.delete(),
         KeyCode::F(3) => {
-            if key.modifiers.contains(KeyModifiers::SHIFT) { tab.find_previous(); } 
-            else { tab.find_next(); }
+            if key.modifiers.contains(KeyModifiers::SHIFT) {
+                tab.find_previous();
+            } else {
+                tab.find_next();
+            }
         }
-        KeyCode::Char(c) => { tab.insert_char(c); }
+        KeyCode::Char(c) => {
+            tab.insert_char(c);
+        }
         _ => {}
     }
 }
+
+// -------------------------------------------------------------------------
+// Навигация по контекстному меню
+// -------------------------------------------------------------------------
+
+fn handle_context_menu_key(app: &mut App, key: KeyEvent) {
+    match key.code {
+        KeyCode::Esc => {
+            app.close_context_menu();
+        }
+        KeyCode::Up => {
+            let current = app.context_menu_selected.unwrap_or(0);
+            if current > 0 {
+                app.context_menu_selected = Some(current - 1);
+            }
+        }
+        KeyCode::Down => {
+            let current = app.context_menu_selected.unwrap_or(0);
+            if current + 1 < app.context_menu_items.len() {
+                app.context_menu_selected = Some(current + 1);
+            }
+        }
+        KeyCode::Enter => {
+            if let Some(idx) = app.context_menu_selected {
+                app.execute_context_action(idx);
+            }
+        }
+        _ => {}
+    }
+}
+
+// -------------------------------------------------------------------------
+// Поиск
+// -------------------------------------------------------------------------
 
 fn handle_search_mode(app: &mut App, key: KeyEvent) {
     let tab = app.current_tab_mut();
@@ -85,6 +219,7 @@ fn handle_search_mode(app: &mut App, key: KeyEvent) {
         tab.search_open = false;
         return;
     }
+
     if key.code == KeyCode::Tab {
         tab.search_field = match field {
             SearchField::Query => SearchField::Replace,
@@ -92,20 +227,26 @@ fn handle_search_mode(app: &mut App, key: KeyEvent) {
         };
         return;
     }
+
     if key.code == KeyCode::Enter {
         tab.find_next();
         return;
     }
+
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         match key.code {
-            KeyCode::Char('n') => { tab.find_next(); return; }
-            KeyCode::Char('p') => { tab.find_previous(); return; }
+            KeyCode::Char('n') => {
+                tab.find_next();
+                return;
+            }
+            KeyCode::Char('p') => {
+                tab.find_previous();
+                return;
+            }
             _ => {}
         }
     }
 
-    // ИСПРАВЛЕНИЕ: Избегаем долгих изменяемых заимствований.
-    // Вместо этого мы модифицируем поля напрямую и вызываем update_search() в конце, если нужно.
     let mut needs_search_update = false;
 
     match key.code {
@@ -151,18 +292,34 @@ fn handle_search_mode(app: &mut App, key: KeyEvent) {
     }
 }
 
+// -------------------------------------------------------------------------
+// Диалог ввода пути
+// -------------------------------------------------------------------------
+
 fn handle_input_dialog(app: &mut App, key: KeyEvent) {
     match key.code {
-        KeyCode::Esc => { app.input_dialog_open = false; }
-        KeyCode::Enter => { app.confirm_dialog(); }
+        KeyCode::Esc => {
+            app.input_dialog_open = false;
+        }
+        KeyCode::Enter => {
+            app.confirm_dialog();
+        }
         KeyCode::Left => {
-            if app.input_dialog_cursor > 0 { app.input_dialog_cursor -= 1; }
+            if app.input_dialog_cursor > 0 {
+                app.input_dialog_cursor -= 1;
+            }
         }
         KeyCode::Right => {
-            if app.input_dialog_cursor < app.input_dialog_value.len() { app.input_dialog_cursor += 1; }
+            if app.input_dialog_cursor < app.input_dialog_value.len() {
+                app.input_dialog_cursor += 1;
+            }
         }
-        KeyCode::Home => { app.input_dialog_cursor = 0; }
-        KeyCode::End => { app.input_dialog_cursor = app.input_dialog_value.len(); }
+        KeyCode::Home => {
+            app.input_dialog_cursor = 0;
+        }
+        KeyCode::End => {
+            app.input_dialog_cursor = app.input_dialog_value.len();
+        }
         KeyCode::Backspace => {
             if app.input_dialog_cursor > 0 {
                 app.input_dialog_cursor -= 1;
