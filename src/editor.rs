@@ -71,7 +71,8 @@ impl EditorTab {
 
     pub fn display_name(&self) -> String {
         match &self.path {
-            Some(p) => p.file_name()
+            Some(p) => p
+                .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_else(|| "untitled".to_string()),
             None => "[new]".to_string(),
@@ -86,7 +87,10 @@ impl EditorTab {
                 self.modified = false;
                 Ok(())
             }
-            None => Err(std::io::Error::new(std::io::ErrorKind::Other, "No file path")),
+            None => Err(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                "No file path",
+            )),
         }
     }
 
@@ -112,6 +116,10 @@ impl EditorTab {
             self.cursor_col = len;
         }
     }
+
+    // -------------------------------------------------------------------------
+    // Навигация
+    // -------------------------------------------------------------------------
 
     pub fn move_left(&mut self) {
         if self.cursor_col > 0 {
@@ -164,9 +172,17 @@ impl EditorTab {
         self.clamp_cursor_col();
     }
 
+    // -------------------------------------------------------------------------
+    // Редактирование
+    // -------------------------------------------------------------------------
+
     pub fn insert_char(&mut self, c: char) {
         let line = &mut self.lines[self.cursor_row];
-        let byte_pos = line.char_indices().nth(self.cursor_col).map(|(i, _)| i).unwrap_or(line.len());
+        let byte_pos = line
+            .char_indices()
+            .nth(self.cursor_col)
+            .map(|(i, _)| i)
+            .unwrap_or(line.len());
         line.insert(byte_pos, c);
         self.cursor_col += 1;
         self.modified = true;
@@ -174,7 +190,11 @@ impl EditorTab {
 
     pub fn insert_newline(&mut self) {
         let line = &self.lines[self.cursor_row];
-        let byte_pos = line.char_indices().nth(self.cursor_col).map(|(i, _)| i).unwrap_or(line.len());
+        let byte_pos = line
+            .char_indices()
+            .nth(self.cursor_col)
+            .map(|(i, _)| i)
+            .unwrap_or(line.len());
         let rest = line[byte_pos..].to_string();
         self.lines[self.cursor_row].truncate(byte_pos);
         self.cursor_row += 1;
@@ -186,7 +206,11 @@ impl EditorTab {
     pub fn backspace(&mut self) {
         if self.cursor_col > 0 {
             let line = &mut self.lines[self.cursor_row];
-            let byte_pos = line.char_indices().nth(self.cursor_col - 1).map(|(i, _)| i).unwrap();
+            let byte_pos = line
+                .char_indices()
+                .nth(self.cursor_col - 1)
+                .map(|(i, _)| i)
+                .unwrap();
             line.remove(byte_pos);
             self.cursor_col -= 1;
             self.modified = true;
@@ -203,7 +227,11 @@ impl EditorTab {
         let len = self.current_line_len();
         if self.cursor_col < len {
             let line = &mut self.lines[self.cursor_row];
-            let byte_pos = line.char_indices().nth(self.cursor_col).map(|(i, _)| i).unwrap();
+            let byte_pos = line
+                .char_indices()
+                .nth(self.cursor_col)
+                .map(|(i, _)| i)
+                .unwrap();
             line.remove(byte_pos);
             self.modified = true;
         } else if self.cursor_row + 1 < self.lines.len() {
@@ -212,6 +240,62 @@ impl EditorTab {
             self.modified = true;
         }
     }
+
+    // -------------------------------------------------------------------------
+    // Вставка из буфера обмена
+    // -------------------------------------------------------------------------
+
+    pub fn paste(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+
+        let lines: Vec<&str> = text.lines().collect();
+
+        if lines.len() == 1 {
+            let line = &mut self.lines[self.cursor_row];
+            let byte_pos = line
+                .char_indices()
+                .nth(self.cursor_col)
+                .map(|(i, _)| i)
+                .unwrap_or(line.len());
+            line.insert_str(byte_pos, text);
+            self.cursor_col += text.chars().count();
+        } else {
+            let current_line = &self.lines[self.cursor_row];
+            let byte_pos = current_line
+                .char_indices()
+                .nth(self.cursor_col)
+                .map(|(i, _)| i)
+                .unwrap_or(current_line.len());
+
+            let before = current_line[..byte_pos].to_string();
+            let after = current_line[byte_pos..].to_string();
+
+            let mut new_lines = Vec::new();
+            new_lines.push(before + lines[0]);
+
+            for line in &lines[1..lines.len().saturating_sub(1)] {
+                new_lines.push(line.to_string());
+            }
+
+            new_lines.push(lines.last().unwrap_or(&"").to_string() + &after);
+
+            self.lines.remove(self.cursor_row);
+            for (i, line) in new_lines.into_iter().enumerate() {
+                self.lines.insert(self.cursor_row + i, line);
+            }
+
+            self.cursor_row += lines.len() - 1;
+            self.cursor_col = lines.last().unwrap_or(&"").chars().count();
+        }
+
+        self.modified = true;
+    }
+
+    // -------------------------------------------------------------------------
+    // Прокрутка
+    // -------------------------------------------------------------------------
 
     pub fn update_scroll(&mut self, height: usize, width: usize) {
         let editor_height = height.saturating_sub(4);
@@ -229,6 +313,10 @@ impl EditorTab {
             self.scroll_col = self.cursor_col + 1 - editor_width;
         }
     }
+
+    // -------------------------------------------------------------------------
+    // Поиск
+    // -------------------------------------------------------------------------
 
     pub fn update_search(&mut self) {
         self.matches.clear();
@@ -254,16 +342,24 @@ impl EditorTab {
     }
 
     pub fn find_next(&mut self) {
-        if self.matches.is_empty() { return; }
+        if self.matches.is_empty() {
+            return;
+        }
         let current = self.current_match.unwrap_or(0);
         self.current_match = Some((current + 1) % self.matches.len());
         self.jump_to_current_match();
     }
 
     pub fn find_previous(&mut self) {
-        if self.matches.is_empty() { return; }
+        if self.matches.is_empty() {
+            return;
+        }
         let current = self.current_match.unwrap_or(0);
-        self.current_match = Some(if current == 0 { self.matches.len() - 1 } else { current - 1 });
+        self.current_match = Some(if current == 0 {
+            self.matches.len() - 1
+        } else {
+            current - 1
+        });
         self.jump_to_current_match();
     }
 
@@ -281,8 +377,16 @@ impl EditorTab {
             if let Some(&(row, col)) = self.matches.get(idx) {
                 let len = self.search_query.len();
                 let line = &mut self.lines[row];
-                let byte_start = line.char_indices().nth(col).map(|(i, _)| i).unwrap_or(line.len());
-                let byte_end = line.char_indices().nth(col + len).map(|(i, _)| i).unwrap_or(line.len());
+                let byte_start = line
+                    .char_indices()
+                    .nth(col)
+                    .map(|(i, _)| i)
+                    .unwrap_or(line.len());
+                let byte_end = line
+                    .char_indices()
+                    .nth(col + len)
+                    .map(|(i, _)| i)
+                    .unwrap_or(line.len());
                 line.replace_range(byte_start..byte_end, &self.replace_query);
                 self.modified = true;
                 self.update_search();
@@ -293,7 +397,9 @@ impl EditorTab {
     }
 
     pub fn replace_all(&mut self) -> usize {
-        if self.search_query.is_empty() { return 0; }
+        if self.search_query.is_empty() {
+            return 0;
+        }
         let count = self.matches.len();
         for line in &mut self.lines {
             *line = line.replace(&self.search_query, &self.replace_query);
